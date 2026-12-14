@@ -48,7 +48,7 @@ summary{cursor:pointer;font-weight:600}
 <main id="app"></main>
 <nav id="nav"></nav>
 <script>
-const plans=[
+const defaultPlans=[
 {name:"Upper A",day:"Monday",ex:[
 ["Cable row",25,12,3],
 ["Lat pulldown - alternate handle",25,10,3],
@@ -73,6 +73,17 @@ const plans=[
 ["Abductor",65,15,3],
 ["Adductor",60,12,3]]}
 ];
+const weekOf=(d)=>{let x=new Date(d+'T12:00:00');x.setDate(x.getDate()-((x.getDay()+6)%7));return localDate(x)};
+function localDate(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
+let weeks={};try{weeks=JSON.parse(localStorage.getItem('bloom-weeks')||'{}')}catch(e){}
+const initialWeek='2026-12-14';
+if(!weeks[initialWeek])weeks[initialWeek]=defaultPlans;
+let selectedWeek=weekOf(localDate(new Date()));
+let plans=weeks[selectedWeek]||[];
+function changeWeek(n){let d=new Date(selectedWeek+'T12:00:00');d.setDate(d.getDate()+7*n);selectedWeek=localDate(d);plans=weeks[selectedWeek]||[];chosen=0;sets=[];core=[];go('Home')}
+function weekBar(){return `<div class="card set"><button onclick="changeWeek(-1)">‹</button><b>Week of ${esc(selectedWeek)}</b><button onclick="changeWeek(1)">›</button></div>`}
+function exportWeek(){let data={week:selectedWeek,programme:plans,records:records.filter(r=>weekOf(r.date)===selectedWeek),history:records};let a=document.createElement('a');let u=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));a.href=u;a.download='bloom-review-'+selectedWeek+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}
+function importWeek(){try{let data=JSON.parse(document.getElementById('programme').value);let days=['Monday','Tuesday','Wednesday','Thursday','Friday'];if(!/^\d{4}-\d{2}-\d{2}$/.test(data.week)||weekOf(data.week)!==data.week||!Array.isArray(data.plans)||data.plans.length!==5||!data.plans.every((p,i)=>(p.core===undefined||(Array.isArray(p.core)&&p.core.every(c=>typeof c==="string")))&&(p.cardio===undefined||typeof p.cardio==="string")&&p.day===days[i]&&typeof p.name==='string'&&Array.isArray(p.ex)&&p.ex.every(e=>Array.isArray(e)&&e.length===4&&typeof e[0]==='string'&&Number.isFinite(e[1])&&e[1]>=0&&Number.isInteger(e[2])&&e[2]>0&&Number.isInteger(e[3])&&e[3]>0&&e[3]<=20)))throw Error();if(weeks[data.week]&&!confirm('Replace programme for this week? Saved workouts will remain.'))return;let next={...weeks,[data.week]:data.plans};localStorage.setItem('bloom-weeks',JSON.stringify(next));weeks=next;selectedWeek=data.week;plans=weeks[selectedWeek];chosen=0;sets=[];core=[];go('Home')}catch(e){alert('Programme could not be imported. Check the JSON or available storage.')}}
 const tabs=["Home","Train","Progress","History","Awards","Coach"];
 const icons=["⌂","🏋","📈","📅","🏆","💬"];
 const app=document.getElementById("app");
@@ -93,14 +104,15 @@ try{localStorage.setItem("bloom-records",JSON.stringify(records));return true}
 catch(e){alert("Storage failed. Export a backup.");return false}
 }
 function selectWorkout(i){
-chosen=i;date=today();quality=false;km="";mins="";
+chosen=i;let d=new Date(selectedWeek+"T12:00:00");d.setDate(d.getDate()+i);date=localDate(d);quality=false;km="";mins="";
 sets=plans[i].ex.map(e=>Array.from({length:e[3]},()=>({kg:e[1],reps:e[2],done:false})));
-core=[{name:"Plank",value:"",done:false},{name:"Dead bugs",value:"",done:false},{name:"Weighted sit-ups",value:"",done:false}];
+core=(plans[i].core||([0,2,3].includes(i)?["Plank","Dead bugs","Weighted sit-ups"]:[])).map(name=>({name,value:"",done:false}));
 go("Train");
 }
 function go(p){
 page=p;
-if(p==="Train"&&!sets.length&&plans[chosen].ex.length){selectWorkout(chosen);return}
+if(p==="Train"&&!plans.length){page="Home";render();return}
+ if(p==="Train"&&!sets.length&&!core.length){selectWorkout(chosen);return}
 render();
 window.scrollTo(0,0);
 }
@@ -110,24 +122,25 @@ return records.slice().sort((a,b)=>b.date.localeCompare(a.date)).find(r=>r.ex.so
 function render(){
 document.getElementById("nav").innerHTML=tabs.map((t,i)=>`<button class="${page===t?"active":""}" onclick="go('${t}')"><span>${icons[i]}</span>${t}</button>`).join("");
 if(page==="Home"){
-let day=new Date().getDay();
+if(!plans.length){app.innerHTML=weekBar()+`<div class="card">No programme for this week yet.<button class="primary" onclick="go('Coach')">Import programme</button></div>`;return}
+ let day=selectedWeek===weekOf(today())?new Date().getDay():0;
 let i=day>=1&&day<=5?day-1:-1;
-app.innerHTML=`<div class="card hero"><small>${new Date().toLocaleDateString(undefined,{weekday:"long",month:"long",day:"numeric"})}</small><h2>${i<0?"Recovery day":plans[i].name}</h2><p>Consistency creates growth.</p>${i<0?"Enjoy a walk and recover.":`<button class="primary" onclick="selectWorkout(${i})">Start today's workout</button>`}</div>
+app.innerHTML=weekBar()+`<div class="card hero"><small>${new Date().toLocaleDateString(undefined,{weekday:"long",month:"long",day:"numeric"})}</small><h2>${i<0?(selectedWeek===weekOf(today())?"Recovery day":"Weekly plan"):esc(plans[i].name)}</h2><p>Consistency creates growth.</p>${i<0?"Enjoy a walk and recover.":`<button class="primary" onclick="selectWorkout(${i})">Start today's workout</button>`}</div>
 <div class="grid"><div class="stat"><strong>${records.length}</strong>Workouts logged</div><div class="stat"><strong>${records.reduce((n,r)=>n+(r.awards||[]).length,0)}</strong>Tokens earned</div></div>
-<h2>Weekly programme</h2>${plans.map((p,j)=>`<div class="card"><small>${p.day}</small><h3>${p.name}</h3><button onclick="selectWorkout(${j})">View workout →</button></div>`).join("")}<div class="card">Saturday: Active recovery<br>Sunday: Rest</div>`;
+<h2>Weekly programme</h2>${plans.map((p,j)=>`<div class="card"><small>${p.day}</small><h3>${esc(p.name)}</h3><button onclick="selectWorkout(${j})">View workout →</button></div>`).join("")}<div class="card">Saturday: Active recovery<br>Sunday: Rest</div>`;
 }
 if(page==="Train"){
 let p=plans[chosen];
-app.innerHTML=`<h2>${p.name}</h2><input type="date" value="${date}" onchange="date=this.value">
+app.innerHTML=`<h2>${esc(p.name)}</h2><input type="date" value="${date}" onchange="date=this.value">
 <div class="card"><small>REST TIMER</small><div id="timer">${clock()}</div><button onclick="startTimer(60)">60 sec</button> <button onclick="startTimer(90)">90 sec</button> <button onclick="startTimer(120)">120 sec</button> <button onclick="startTimer(0)">Stop</button></div>
 ${p.ex.map((e,i)=>{
 let prev=last(e[0]);
-return `<div class="card"><h3>${e[0]}</h3><small>Coach target: ${e[1]} kg · ${e[3]} × ${e[2]}</small><p><small>Previous: ${prev?prev.sets.map(s=>s.kg+" kg × "+s.reps).join(", "):"No saved baseline"}</small></p><div class="set"><small>Set</small><small>Weight kg</small><small>Reps</small><small>Done</small></div>
+return `<div class="card"><h3>${esc(e[0])}</h3><small>Coach target: ${e[1]} kg · ${e[3]} × ${e[2]}</small><p><small>Previous: ${prev?prev.sets.map(s=>s.kg+" kg × "+s.reps).join(", "):"No saved baseline"}</small></p><div class="set"><small>Set</small><small>Weight kg</small><small>Reps</small><small>Done</small></div>
 ${sets[i].map((s,j)=>`<div class="set"><small>${j+1}</small><input type="number" min="0" step="0.5" value="${esc(s.kg)}" onchange="sets[${i}][${j}].kg=this.value"><input type="number" min="1" value="${esc(s.reps)}" onchange="sets[${i}][${j}].reps=this.value"><input type="checkbox" ${s.done?"checked":""} onchange="sets[${i}][${j}].done=this.checked"><button onclick="sets[${i}].splice(${j},1);render()">−</button></div>`).join("")}
 <button onclick="sets[${i}].push({kg:${e[1]},reps:${e[2]},done:false});render()">+ Add set</button></div>`;
 }).join("")}
-${chosen===2?`<div class="card"><h3>Easy run · 4–5 km</h3><label>Distance km <input type="number" step="0.1" value="${esc(km)}" onchange="km=this.value"></label><p>Minutes <input type="number" step="0.1" value="${esc(mins)}" onchange="mins=this.value"></p></div>`:""}
-${[0,2,3].includes(chosen)?`<div class="card"><h3>Core finisher</h3>${core.map((c,i)=>`<p>${c.name}</p><div class="set"><input style="width:80%" placeholder="Sets, reps or seconds" value="${esc(c.value)}" onchange="core[${i}].value=this.value"><input type="checkbox" ${c.done?"checked":""} onchange="core[${i}].done=this.checked"></div>`).join("")}</div>`:""}
+${(p.cardio||chosen===2)?`<div class="card"><h3>${esc(p.cardio||"Easy run · 4–5 km")}</h3><label>Distance km <input type="number" step="0.1" value="${esc(km)}" onchange="km=this.value"></label><p>Minutes <input type="number" step="0.1" value="${esc(mins)}" onchange="mins=this.value"></p></div>`:""}
+${core.length?`<div class="card"><h3>Core finisher</h3>${core.map((c,i)=>`<p>${esc(c.name)}</p><div class="set"><input style="width:80%" placeholder="Sets, reps or seconds" value="${esc(c.value)}" onchange="core[${i}].value=this.value"><input type="checkbox" ${c.done?"checked":""} onchange="core[${i}].done=this.checked"></div>`).join("")}</div>`:""}
 <div class="card"><label><input type="checkbox" ${quality?"checked":""} onchange="quality=this.checked"> Good form and pain-free sets</label><button class="primary" onclick="save()">Save workout & achievements</button></div>`;
 }
 if(page==="History"){
@@ -146,7 +159,7 @@ let a=records.flatMap(r=>(r.awards||[]).map(t=>({t,date:r.date})));
 app.innerHTML=`<h2>Trophy room</h2><div class="card hero"><h2>🏆 ${a.length} tokens</h2>Celebrate your growth.</div>${a.map(x=>`<div class="card">🌸 <b>${esc(x.t)}</b><p><small>${esc(x.date)}</small></p></div>`).join("")}<div class="grid">${["Personal Best","In Bloom","Perfect Week","Core Queen","Fast Feet","Glute Builder"].map(t=>`<div class="stat">🏅<p>${t}</p></div>`).join("")}</div>`;
 }
 if(page==="Coach"){
-app.innerHTML=`<h2>Your coach</h2><div class="card hero"><h3>Train with intention</h3><p>Two glute sessions, two upper sessions and one cardio/core session each week.</p></div><div class="card"><h3>Training rules</h3><p>Prioritise good form. Increase reps before weight. Never chase a record through pain. Keep weekday sessions under one hour.</p><p>Live AI coaching is not connected yet. Continue your coaching conversation in ChatGPT.</p><button onclick="window.open('https://chatgpt.com/','_blank')">Open ChatGPT</button></div><div class="card"><h3>Data & backup</h3><p>Records stay in this browser. Export regularly to avoid losing your history.</p><button onclick="backup()">Export backup</button><p>Restore backup</p><input type="file" accept=".json" onchange="restore(this)"></div>`;
+app.innerHTML=`<h2>Your coach</h2><div class="card"><h3>Weekly coaching · v1.1</h3>${weekBar()}<p>Export your results and upload the file in your coaching chat.</p><button class="primary" onclick="exportWeek()">Export weekly performance</button><h3>Import new programme</h3><p>Paste the programme JSON from your coach.</p><textarea id="programme" rows="6" style="width:100%;border:1px solid #DCC8F4;border-radius:12px;padding:10px" placeholder="Paste programme here"></textarea><button class="primary" onclick="importWeek()">Import programme</button></div><div class="card hero"><h3>Train with intention</h3><p>Two glute sessions, two upper sessions and one cardio/core session each week.</p></div><div class="card"><h3>Training rules</h3><p>Prioritise good form. Increase reps before weight. Never chase a record through pain. Keep weekday sessions under one hour.</p><p>Live AI coaching is not connected yet. Continue your coaching conversation in ChatGPT.</p><button onclick="window.open('https://chatgpt.com/','_blank')">Open ChatGPT</button></div><div class="card"><h3>Data & backup</h3><p>Records stay in this browser. Export regularly to avoid losing your history.</p><button onclick="backup()">Export backup</button><p>Restore workout history (programmes are not restored automatically)</p><input type="file" accept=".json" onchange="restore(this)"></div>`;
 }
 }
 function clock(){
@@ -190,12 +203,12 @@ alert("Workout saved! "+awards.length+" tokens earned.");
 go("History");
 }
 function backup(){
-let url=URL.createObjectURL(new Blob([JSON.stringify(records,null,2)],{type:"application/json"}));
+let url=URL.createObjectURL(new Blob([JSON.stringify({records,weeks},null,2)],{type:"application/json"}));
 let a=document.createElement("a");a.href=url;a.download="bloom-backup-"+today()+".json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 async function restore(input){
 try{
-let data=JSON.parse(await input.files[0].text());
+let raw=JSON.parse(await input.files[0].text());let data=Array.isArray(raw)?raw:raw.records;
 if(!Array.isArray(data)||!data.every(r=>typeof r.date==="string"&&typeof r.name==="string"&&Array.isArray(r.ex)&&Array.isArray(r.core)&&r.ex.every(e=>typeof e.name==="string"&&Array.isArray(e.sets))))throw Error();
 if(confirm("Replace local history with this backup?")){
 let before=records;records=data;
