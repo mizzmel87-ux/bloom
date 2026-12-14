@@ -1,0 +1,207 @@
+ 
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#FFF6FB">
+<title>BLOOM</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#FFF6FB;color:#63336E;font:15px system-ui,sans-serif}
+header{text-align:center;padding:24px 12px;background:linear-gradient(135deg,#F6C9DE,#DCC8F4)}
+h1{letter-spacing:7px;margin:5px;font-size:30px}
+h2,h3{margin:10px 0}
+p{line-height:1.5}
+main{max-width:650px;margin:auto;padding:16px 16px 100px}
+.card{background:white;border:1px solid #EAD9EF;border-radius:20px;padding:16px;margin:12px 0;box-shadow:0 3px 12px #63336E08}
+.hero{background:linear-gradient(135deg,#F6C9DE,#DCC8F4)}
+button{border:0;border-radius:12px;background:#DCC8F4;color:#63336E;padding:12px;font:inherit;font-weight:600;cursor:pointer}
+.primary{background:#B83C84;color:white;width:100%;margin-top:12px}
+nav{position:fixed;bottom:0;left:0;right:0;background:white;display:flex;justify-content:space-around;border-top:1px solid #EAD9EF;padding:8px 0 max(12px,env(safe-area-inset-bottom))}
+nav button{background:white;font-size:10px;padding:7px 3px;flex:1}
+nav span{display:block;font-size:21px}
+nav .active{background:#F6E5F4}
+input,select{min-width:0;border:1px solid #DCC8F4;background:#FFF6FB;border-radius:9px;padding:10px;color:#63336E;font:inherit}
+input[type=number]{width:75px}
+input[type=checkbox]{accent-color:#B83C84;width:22px;height:22px}
+.set{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:8px 0}
+small{color:#875197}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.stat{text-align:center;background:#F2E5FA;border-radius:15px;padding:14px}
+.stat strong{display:block;font-size:26px}
+.bar{background:#EAD9EF;border-radius:10px;height:10px;overflow:hidden}
+.fill{background:#D94C9C;height:100%}
+details{margin:10px 0}
+summary{cursor:pointer;font-weight:600}
+#timer{font-size:30px;font-weight:bold}
+</style>
+</head>
+<body>
+<header>
+<div style="font-size:35px">🌸</div>
+<h1>BLOOM</h1>
+<small>Your body. Your journey. Your growth.</small>
+</header>
+<main id="app"></main>
+<nav id="nav"></nav>
+<script>
+const plans=[
+{name:"Upper A",day:"Monday",ex:[
+["Cable row",25,12,3],
+["Lat pulldown - alternate handle",25,10,3],
+["Lateral raises",4,12,3],
+["Chest press",10,10,3],
+["Triceps pulldown",15,15,3]]},
+{name:"Glutes A",day:"Tuesday",ex:[
+["Hip thrust",50,12,4],
+["Leg press",105,10,4],
+["Cable kickbacks",20,10,3],
+["Abductor",70,15,3]]},
+{name:"Cardio & Core",day:"Wednesday",ex:[]},
+{name:"Upper B",day:"Thursday",ex:[
+["Shoulder press",15,12,3],
+["Cable row",25,12,3],
+["Chest press",10,10,3],
+["Face pull",10,12,3]]},
+{name:"Glutes B",day:"Friday",ex:[
+["Romanian deadlift",35,12,3],
+["Sumo squat",32,10,3],
+["Hamstring curl",15,12,3],
+["Abductor",65,15,3],
+["Adductor",60,12,3]]}
+];
+const tabs=["Home","Train","Progress","History","Awards","Coach"];
+const icons=["⌂","🏋","📈","📅","🏆","💬"];
+const app=document.getElementById("app");
+let records=[];
+try{records=JSON.parse(localStorage.getItem("bloom-records")||"[]")}catch(e){}
+let page="Home",chosen=0,sets=[],core=[],km="",mins="",quality=false;
+let remaining=0,endTime=0;
+function today(){
+let d=new Date();
+return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+}
+let date=today();
+function esc(s){
+return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+function persist(){
+try{localStorage.setItem("bloom-records",JSON.stringify(records));return true}
+catch(e){alert("Storage failed. Export a backup.");return false}
+}
+function selectWorkout(i){
+chosen=i;date=today();quality=false;km="";mins="";
+sets=plans[i].ex.map(e=>Array.from({length:e[3]},()=>({kg:e[1],reps:e[2],done:false})));
+core=[{name:"Plank",value:"",done:false},{name:"Dead bugs",value:"",done:false},{name:"Weighted sit-ups",value:"",done:false}];
+go("Train");
+}
+function go(p){
+page=p;
+if(p==="Train"&&!sets.length&&plans[chosen].ex.length){selectWorkout(chosen);return}
+render();
+window.scrollTo(0,0);
+}
+function last(name){
+return records.slice().sort((a,b)=>b.date.localeCompare(a.date)).find(r=>r.ex.some(e=>e.name===name))?.ex.find(e=>e.name===name);
+}
+function render(){
+document.getElementById("nav").innerHTML=tabs.map((t,i)=>`<button class="${page===t?"active":""}" onclick="go('${t}')"><span>${icons[i]}</span>${t}</button>`).join("");
+if(page==="Home"){
+let day=new Date().getDay();
+let i=day>=1&&day<=5?day-1:-1;
+app.innerHTML=`<div class="card hero"><small>${new Date().toLocaleDateString(undefined,{weekday:"long",month:"long",day:"numeric"})}</small><h2>${i<0?"Recovery day":plans[i].name}</h2><p>Consistency creates growth.</p>${i<0?"Enjoy a walk and recover.":`<button class="primary" onclick="selectWorkout(${i})">Start today's workout</button>`}</div>
+<div class="grid"><div class="stat"><strong>${records.length}</strong>Workouts logged</div><div class="stat"><strong>${records.reduce((n,r)=>n+(r.awards||[]).length,0)}</strong>Tokens earned</div></div>
+<h2>Weekly programme</h2>${plans.map((p,j)=>`<div class="card"><small>${p.day}</small><h3>${p.name}</h3><button onclick="selectWorkout(${j})">View workout →</button></div>`).join("")}<div class="card">Saturday: Active recovery<br>Sunday: Rest</div>`;
+}
+if(page==="Train"){
+let p=plans[chosen];
+app.innerHTML=`<h2>${p.name}</h2><input type="date" value="${date}" onchange="date=this.value">
+<div class="card"><small>REST TIMER</small><div id="timer">${clock()}</div><button onclick="startTimer(60)">60 sec</button> <button onclick="startTimer(90)">90 sec</button> <button onclick="startTimer(120)">120 sec</button> <button onclick="startTimer(0)">Stop</button></div>
+${p.ex.map((e,i)=>{
+let prev=last(e[0]);
+return `<div class="card"><h3>${e[0]}</h3><small>Coach target: ${e[1]} kg · ${e[3]} × ${e[2]}</small><p><small>Previous: ${prev?prev.sets.map(s=>s.kg+" kg × "+s.reps).join(", "):"No saved baseline"}</small></p><div class="set"><small>Set</small><small>Weight kg</small><small>Reps</small><small>Done</small></div>
+${sets[i].map((s,j)=>`<div class="set"><small>${j+1}</small><input type="number" min="0" step="0.5" value="${esc(s.kg)}" onchange="sets[${i}][${j}].kg=this.value"><input type="number" min="1" value="${esc(s.reps)}" onchange="sets[${i}][${j}].reps=this.value"><input type="checkbox" ${s.done?"checked":""} onchange="sets[${i}][${j}].done=this.checked"><button onclick="sets[${i}].splice(${j},1);render()">−</button></div>`).join("")}
+<button onclick="sets[${i}].push({kg:${e[1]},reps:${e[2]},done:false});render()">+ Add set</button></div>`;
+}).join("")}
+${chosen===2?`<div class="card"><h3>Easy run · 4–5 km</h3><label>Distance km <input type="number" step="0.1" value="${esc(km)}" onchange="km=this.value"></label><p>Minutes <input type="number" step="0.1" value="${esc(mins)}" onchange="mins=this.value"></p></div>`:""}
+${[0,2,3].includes(chosen)?`<div class="card"><h3>Core finisher</h3>${core.map((c,i)=>`<p>${c.name}</p><div class="set"><input style="width:80%" placeholder="Sets, reps or seconds" value="${esc(c.value)}" onchange="core[${i}].value=this.value"><input type="checkbox" ${c.done?"checked":""} onchange="core[${i}].done=this.checked"></div>`).join("")}</div>`:""}
+<div class="card"><label><input type="checkbox" ${quality?"checked":""} onchange="quality=this.checked"> Good form and pain-free sets</label><button class="primary" onclick="save()">Save workout & achievements</button></div>`;
+}
+if(page==="History"){
+app.innerHTML="<h2>Training diary</h2>"+(records.length?records.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(r=>`<div class="card"><details><summary>${esc(r.date)} · ${esc(r.name)}</summary>${r.ex.map(e=>`<p><b>${esc(e.name)}</b><br>${e.sets.map(s=>esc(s.kg)+" kg × "+esc(s.reps)).join(" · ")}</p>`).join("")}${r.core.map(c=>`<p>${esc(c.name)}: ${esc(c.value)}</p>`).join("")}${r.km?`<p>${esc(r.km)} km · ${esc(r.mins)} min</p>`:""}</details></div>`).join(""):"<div class='card'>Your saved workouts will appear here.</div>");
+}
+if(page==="Progress"){
+let names=[...new Set(records.flatMap(r=>r.ex.map(e=>e.name)))];
+app.innerHTML="<h2>Your progress</h2>"+names.map(n=>{
+let data=records.filter(r=>r.ex.some(e=>e.name===n)).sort((a,b)=>a.date.localeCompare(b.date)).map(r=>({date:r.date,kg:Math.max(...r.ex.find(e=>e.name===n).sets.map(s=>Number(s.kg)))}));
+let max=Math.max(1,...data.map(d=>d.kg));
+return `<div class="card"><h3>${esc(n)}</h3>${data.slice(-8).map(d=>`<small>${esc(d.date)} · ${d.kg} kg</small><div class="bar"><div class="fill" style="width:${100*d.kg/max}%"></div></div>`).join("")}</div>`;
+}).join("")+`<div class="card"><h3>Running history</h3>${records.filter(r=>r.km).map(r=>`<p>${esc(r.date)} · ${esc(r.km)} km · ${esc(r.mins)} min</p>`).join("")||"No runs saved yet."}</div>`;
+}
+if(page==="Awards"){
+let a=records.flatMap(r=>(r.awards||[]).map(t=>({t,date:r.date})));
+app.innerHTML=`<h2>Trophy room</h2><div class="card hero"><h2>🏆 ${a.length} tokens</h2>Celebrate your growth.</div>${a.map(x=>`<div class="card">🌸 <b>${esc(x.t)}</b><p><small>${esc(x.date)}</small></p></div>`).join("")}<div class="grid">${["Personal Best","In Bloom","Perfect Week","Core Queen","Fast Feet","Glute Builder"].map(t=>`<div class="stat">🏅<p>${t}</p></div>`).join("")}</div>`;
+}
+if(page==="Coach"){
+app.innerHTML=`<h2>Your coach</h2><div class="card hero"><h3>Train with intention</h3><p>Two glute sessions, two upper sessions and one cardio/core session each week.</p></div><div class="card"><h3>Training rules</h3><p>Prioritise good form. Increase reps before weight. Never chase a record through pain. Keep weekday sessions under one hour.</p><p>Live AI coaching is not connected yet. Continue your coaching conversation in ChatGPT.</p><button onclick="window.open('https://chatgpt.com/','_blank')">Open ChatGPT</button></div><div class="card"><h3>Data & backup</h3><p>Records stay in this browser. Export regularly to avoid losing your history.</p><button onclick="backup()">Export backup</button><p>Restore backup</p><input type="file" accept=".json" onchange="restore(this)"></div>`;
+}
+}
+function clock(){
+return Math.floor(remaining/60)+":"+String(remaining%60).padStart(2,"0");
+}
+function startTimer(s){
+remaining=s;endTime=s?Date.now()+s*1000:0;
+let el=document.getElementById("timer");if(el)el.textContent=clock();
+}
+setInterval(()=>{
+if(endTime){
+remaining=Math.max(0,Math.ceil((endTime-Date.now())/1000));
+if(!remaining){endTime=0;if(navigator.vibrate)navigator.vibrate([200,100,200])}
+let el=document.getElementById("timer");if(el)el.textContent=clock();
+}
+},250);
+function save(){
+if(!date){alert("Choose a date.");return}
+let p=plans[chosen],awards=[];
+let ex=p.ex.map((e,i)=>({name:e[0],sets:sets[i].filter(s=>s.done).map(s=>({kg:Number(s.kg),reps:Number(s.reps)}))})).filter(e=>e.sets.length);
+let c=core.filter(x=>x.done&&x.value.trim());
+if(ex.some(e=>e.sets.some(s=>!Number.isFinite(s.kg)||s.kg<0||!Number.isInteger(s.reps)||s.reps<1))){alert("Check your weights and reps.");return}
+if(!ex.length&&!c.length&&!(Number(km)>0&&Number(mins)>0)){alert("Log your completed exercises first.");return}
+let old=records.find(r=>r.date===date&&r.name===p.name);
+if(old&&!confirm("Replace this saved workout?"))return;
+if(quality){
+ex.forEach(e=>{
+let target=p.ex.find(t=>t[0]===e.name);
+if(e.sets.filter(s=>s.kg>=target[1]&&s.reps>=target[2]).length>=target[3])awards.push("In Bloom · "+e.name);
+let previous=records.filter(r=>r.date<date).flatMap(r=>r.ex.filter(x=>x.name===e.name).flatMap(x=>x.sets));
+if(previous.length&&!["Hip thrust","Lat pulldown - alternate handle"].includes(e.name)&&e.sets.some(s=>s.reps>=8&&s.kg>Math.max(...previous.map(x=>x.kg))))awards.push("Weight PR · "+e.name);
+});
+}
+if(c.length>=3)awards.push("Core Commitment");
+let entry={date,name:p.name,ex,core:c,km:Number(km)||0,mins:Number(mins)||0,awards};
+let before=records.slice();
+records=records.filter(r=>!(r.date===date&&r.name===p.name));
+records.push(entry);
+if(!persist()){records=before;return}
+alert("Workout saved! "+awards.length+" tokens earned.");
+go("History");
+}
+function backup(){
+let url=URL.createObjectURL(new Blob([JSON.stringify(records,null,2)],{type:"application/json"}));
+let a=document.createElement("a");a.href=url;a.download="bloom-backup-"+today()+".json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+async function restore(input){
+try{
+let data=JSON.parse(await input.files[0].text());
+if(!Array.isArray(data)||!data.every(r=>typeof r.date==="string"&&typeof r.name==="string"&&Array.isArray(r.ex)&&Array.isArray(r.core)&&r.ex.every(e=>typeof e.name==="string"&&Array.isArray(e.sets))))throw Error();
+if(confirm("Replace local history with this backup?")){
+let before=records;records=data;
+if(persist())go("History");else records=before;
+}
+}catch(e){alert("Invalid backup file.")}
+}
+render();
+</script>
+</body>
+</html>
