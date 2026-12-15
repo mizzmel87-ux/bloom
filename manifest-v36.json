@@ -1,0 +1,1 @@
+{"id": "./", "name": "BLOOM", "short_name": "BLOOM", "start_url": "./", "scope": "./", "display": "standalone", "background_color": "#dfcbed", "theme_color": "#dfcbed", "icons": [{"src": "lotus-splash-192-v36.png", "sizes": "192x192", "type": "image/png", "purpose": "any"}, {"src": "lotus-splash-512-v36.png", "sizes": "512x512", "type": "image/png", "purpose": "any"}]}
